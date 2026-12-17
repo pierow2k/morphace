@@ -5,15 +5,15 @@
   "type": "module",
   "scripts": {
     "build": "ASTRO_TELEMETRY_DISABLED=1 astro build",
-    "preview": "npm run build && wrangler dev",
+    "preview": "npm run build && ASTRO_TELEMETRY_DISABLED=1 astro preview",
     "check": "ASTRO_TELEMETRY_DISABLED=1 astro check",
-    "cf-typegen": "wrangler types",
-    "deploy": "npm run build && wrangler deploy",
+    "cf-typegen": "cf workers types",
+    "deploy": "cf deploy",
     "dev": "ASTRO_TELEMETRY_DISABLED=1 astro dev"
   },
   "dependencies": {
     "@astrojs/check": "^0.9.12",
-    "@astrojs/cloudflare": "^14.4.10",
+    "@astrojs/cloudflare": "^15.0.0",
     "@astrojs/starlight": "0.43.3",
     "@astrojs/starlight-tailwind": "5.0.0",
     "@tailwindcss/vite": "4.3.5",
@@ -22,6 +22,7 @@
     "typescript": "^5.9.3"
   },
   "devDependencies": {
+    "cf": "^1.1.0",
     "wrangler": "^4.173.1"
   },
   "overrides": {
