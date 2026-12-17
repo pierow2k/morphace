@@ -1,0 +1,80 @@
+name: Website dependency security
+
+on:
+  schedule:
+    - cron: "17 10 * * *"
+  workflow_dispatch:
+
+concurrency: website-npm-security
+permissions: {}
+
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Set up npm
+        run: npm install --global npm@11.19.1
+
+      - name: Audit production and development dependencies
+        id: audit
+        run: |
+          report="$RUNNER_TEMP/audit.json"
+          if npm audit --include=dev --audit-level=low --json > "$report"; then
+            echo "No vulnerabilities found."
+            exit 0
+          fi
+          # Registry and lockfile errors must fail the job without attempting a fix.
+          jq -e '.metadata.vulnerabilities.total > 0' "$report"
+          jq -r '.vulnerabilities | keys[]' "$report"
+          echo "repair=true" >> "$GITHUB_OUTPUT"
+
+      - name: Verify a compatible lockfile repair
+        if: steps.audit.outputs.repair == 'true'
+        run: |
+          npm audit fix --include=dev --package-lock-only --ignore-scripts
+          git diff --exit-code -- package.json
+          npm ci --include=dev --ignore-scripts --no-audit
+          npm audit --include=dev --audit-level=low
+
+      - name: Propose the verified lockfile change
+        if: steps.audit.outputs.repair == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            exit 0
+          fi
+          open=$(gh pr list --base main --state open --author 'app/github-actions' \
+            --json headRefName,url \
+            --jq '.[] | select(.headRefName | startswith("automation/npm-audit-")) | .url')
+          if [[ -n "$open" ]]; then
+            echo "Existing security PR: $open"
+            exit 0
+          fi
+
+          branch="automation/npm-audit-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git switch -c "$branch"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'fix(website): resolve npm audit findings' -- package-lock.json
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            push origin "HEAD:refs/heads/$branch"
+          gh pr create --base main --head "$branch" \
+            --title 'fix(website): resolve npm audit findings' \
+            --body 'npm audit fix updated the website lockfile within the existing dependency ranges. A clean install with scripts disabled and the full npm audit passed. Review the lockfile and run the website checks before merging.'

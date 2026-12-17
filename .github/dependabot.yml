@@ -4,6 +4,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 3
     allow:
       - dependency-type: "direct"
     groups:
@@ -14,13 +16,23 @@ updates:
     directory: "/website"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 3
     groups:
+      npm-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+        update-types:
+          - "patch"
+          - "minor"
       astro-stack:
         patterns:
           - "astro"
           - "@astrojs/cloudflare"
           - "@astrojs/starlight"
           - "@astrojs/starlight-tailwind"
+          - "cf"
           - "wrangler"
         update-types:
           - "patch"

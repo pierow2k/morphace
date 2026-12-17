@@ -4,6 +4,8 @@ name: CI
 on:
   pull_request:
   push:
+    branches: [main]
+    tags: ["*"]
 
 permissions:
   contents: read
@@ -13,7 +15,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      website: ${{ steps.scope.outputs.website }}
+      python: ${{ steps.scope.outputs.python }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Select checks for the PR merge result
+        id: scope
+        if: github.event_name == 'pull_request'
+        run: |
+          # The first parent of the synthetic merge commit is the PR base.
+          git diff --no-renames --name-only -z HEAD^1 HEAD > "$RUNNER_TEMP/paths"
+          website=false
+          python=false
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              website/*) website=true ;;
+              morphace/*|tests/*|typings/*|pyproject.toml) python=true ;;
+              *) website=true; python=true ;;
+            esac
+          done < "$RUNNER_TEMP/paths"
+          echo "website=$website" >> "$GITHUB_OUTPUT"
+          echo "python=$python" >> "$GITHUB_OUTPUT"
+
   website:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.website != 'false' }}
     name: Website / Node 24
     runs-on: ubuntu-latest
 
@@ -118,6 +152,8 @@ jobs:
 
   check:
     name: Checks / Python ${{ matrix.python-version }}
+    needs: changes
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
 
     strategy:
@@ -126,10 +162,13 @@ jobs:
         python-version: ["3.12", "3.13", "3.14"]
 
     steps:
+      # Keep all three required matrix check names even on website-only PRs.
       - name: Checkout repository
+        if: &python-checks needs.changes.outputs.python != 'false'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python ${{ matrix.python-version }}
+        if: *python-checks
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
@@ -137,6 +176,7 @@ jobs:
       # Cache pip downloads and compiled wheels separately
       # for each Python version.
       - name: Restore pip cache
+        if: *python-checks
         id: pip-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -146,6 +186,7 @@ jobs:
             pip-v1-${{ runner.os }}-${{ runner.arch }}-py${{ matrix.python-version }}-
 
       - name: Install system dependencies
+        if: *python-checks
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -155,6 +196,7 @@ jobs:
             libgl1
 
       - name: Install Python dependencies
+        if: *python-checks
         env:
           # Preserve single-threaded dlib compilation for stability.
           CMAKE_BUILD_PARALLEL_LEVEL: "1"
@@ -165,28 +207,32 @@ jobs:
       # Save compiled wheels before running tests so that
       # subsequent lint or test failures don't discard them.
       - name: Save pip cache
-        if: steps.pip-cache.outputs.cache-hit != 'true'
+        if: steps.pip-cache.outcome == 'success' && steps.pip-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pip
           key: ${{ steps.pip-cache.outputs.cache-primary-key }}
 
       - name: Ruff
+        if: *python-checks
         id: ruff
         continue-on-error: true
         run: ruff check
 
       - name: Pylint
+        if: *python-checks
         id: pylint
         continue-on-error: true
         run: pylint ./morphace/ ./tests/
 
       - name: Pyright
+        if: *python-checks
         id: pyright
         continue-on-error: true
         run: pyright
 
       - name: Pytest
+        if: *python-checks
         id: pytest
         continue-on-error: true
         run: |
