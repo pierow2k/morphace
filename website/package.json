@@ -6,13 +6,12 @@
   "scripts": {
     "build": "ASTRO_TELEMETRY_DISABLED=1 astro build",
     "preview": "npm run build && ASTRO_TELEMETRY_DISABLED=1 astro preview",
-    "check": "ASTRO_TELEMETRY_DISABLED=1 astro check",
+    "check": "ASTRO_TELEMETRY_DISABLED=1 astro sync && tsc --noEmit --runExternalCode",
     "cf-typegen": "cf workers types",
     "deploy": "cf deploy",
     "dev": "ASTRO_TELEMETRY_DISABLED=1 astro dev"
   },
   "dependencies": {
-    "@astrojs/check": "^0.9.12",
     "@astrojs/cloudflare": "^15.0.0",
     "@astrojs/starlight": "0.43.4",
     "@astrojs/starlight-tailwind": "5.0.0",
@@ -22,6 +21,7 @@
     "typescript": "^7.1.2"
   },
   "devDependencies": {
+    "@astrojs/ts-content-mapper": "^0.2.1",
     "cf": "^1.4.0",
     "wrangler": "^4.177.0"
   },
@@ -31,6 +31,9 @@
       "undici": "7.30.1"
     },
     "svgo@4.1.0": {
+      "css-what": "8.1.0"
+    },
+    "css-select@6.0.0": {
       "css-what": "8.1.0",
       "domutils": "4.1.2"
     }

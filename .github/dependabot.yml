@@ -46,7 +46,7 @@ updates:
           - "minor"
       tooling:
         patterns:
-          - "@astrojs/check"
+          - "@astrojs/ts-content-mapper"
           - "typescript"
         update-types:
           - "patch"
